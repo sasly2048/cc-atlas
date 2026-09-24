@@ -269,6 +269,18 @@ export function ingestTranscripts(db: Db, options: IngestOptions): IngestResult 
       continue;
     }
 
+    // Privacy: never persist a teammate's raw shell commands or tool-output
+    // previews. For any non-"you" source, `command` (shell/search/URL, up to
+    // 300 chars) and `inputPreview` (200 chars of tool output) can carry PII
+    // and secrets; teammate ingest only needs aggregates, so these are dropped
+    // before they reach SQLite (and therefore before any JSON export/report).
+    if (sourceLabel !== "you") {
+      for (const c of parsed.toolCalls) {
+        c.command = null;
+        c.inputPreview = null;
+      }
+    }
+
     try {
       const tx = db.transaction(() => {
         // Always re-upsert the session and replace its tool calls; this
